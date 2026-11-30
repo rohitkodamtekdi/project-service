@@ -74,7 +74,8 @@ module.exports = async function (req, res, next, token = '') {
 		'/projectAttributes/update',
 		'/scp/publishTemplateAndTasks',
 		'/library/categories/create',
-		'/library/categories/update',
+		// No service calls it; the portal admin calls it with the user token (admin role checked in the controller)
+		// '/library/categories/update',
 		'/library/categories/delete',
 		'/programs/create',
 		'/programs/update',
@@ -99,7 +100,8 @@ module.exports = async function (req, res, next, token = '') {
 		'/solutions/removeRolesInScope',
 		'/solutions/removeEntitiesInScope',
 		'/solutions/addRolesInScope',
-		'/templateTasks/update',
+		// No service calls it; the portal admin calls it with the user token (admin role checked in the controller)
+		// '/templateTasks/update',
 		'/projectAttributes/create',
 		'/projectAttributes/update',
 		'/userExtension/bulkUpload',

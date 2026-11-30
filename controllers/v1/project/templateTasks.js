@@ -151,6 +151,13 @@ module.exports = class ProjectTemplateTasks extends Abstract {
 	async update(req) {
 		return new Promise(async (resolve, reject) => {
 			try {
+				// Not an internal-token API any more, so only the admin may update template tasks
+				if (!(req.userDetails?.userInformation?.roles || []).includes(CONSTANTS.common.ADMIN_ROLE)) {
+					throw {
+						status: HTTP_STATUS_CODE.forbidden.status,
+						message: CONSTANTS.apiResponses.IDP_TEMPLATE_ADMIN_ONLY,
+					}
+				}
 				let projectTemplateTask = await projectTemplateTasksHelper.update(
 					req.params._id,
 					req.body,

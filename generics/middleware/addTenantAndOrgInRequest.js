@@ -17,7 +17,14 @@ module.exports = async function (req, res, next) {
 		'userProjects/details',
 		'users/solutions',
 	]
-	let normalUserInternalAccessPath = ['/programs/publishToLibrary', '/programs/ProgramUpdateForLibrary']
+	// let normalUserInternalAccessPath = ['/programs/publishToLibrary', '/programs/ProgramUpdateForLibrary']
+	// Category and template task update are called by the portal admin with the user token, and their helpers need tenantAndOrgInfo
+	let normalUserInternalAccessPath = [
+		'/programs/publishToLibrary',
+		'/programs/ProgramUpdateForLibrary',
+		'/library/categories/update',
+		'/templateTasks/update',
+	]
 
 	let addTenantAndOrgDetails = false
 
