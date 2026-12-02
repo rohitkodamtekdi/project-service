@@ -151,14 +151,51 @@ module.exports = class ProjectTemplateTasks extends Abstract {
 	async update(req) {
 		return new Promise(async (resolve, reject) => {
 			try {
-				// Not an internal-token API any more, so only the admin may update template tasks
-				if (!(req.userDetails?.userInformation?.roles || []).includes(CONSTANTS.common.ADMIN_ROLE)) {
-					throw {
-						status: HTTP_STATUS_CODE.forbidden.status,
-						message: CONSTANTS.apiResponses.IDP_TEMPLATE_ADMIN_ONLY,
-					}
-				}
 				let projectTemplateTask = await projectTemplateTasksHelper.update(
+					req.params._id,
+					req.body,
+					req.userDetails
+				)
+
+				projectTemplateTask.result = projectTemplateTask.data
+
+				return resolve(projectTemplateTask)
+			} catch (error) {
+				return reject({
+					status: error.status || HTTP_STATUS_CODE.internal_server_error.status,
+					message: error.message || HTTP_STATUS_CODE.internal_server_error.message,
+					errorObject: error,
+				})
+			}
+		})
+	}
+
+	/**
+	 * @api {post} /project/v1/project/templateTasks/create/:projectTemplateId
+	 * Add one simple task at the end of a project template. Only new IDPs get it.
+	 * @apiVersion 1.0.0
+	 * @apiGroup Project Template Tasks
+	 * @apiHeader {String} internal-access-token internal access token
+	 * @apiHeader {String} X-auth-token Authenticity token
+	 * @apiSampleRequest /project/v1/project/templateTasks/create/5f2adc57eb351a5a9c68f403
+	 * @apiParamExample {json} Request:
+	 * { "name": "Organize the Digital Skills Training", "description": "...",
+	 *   "supportOfferingType": "training", "sessionCategory": "livelihoods" }
+	 * @apiUse successBody
+	 * @apiUse errorBody
+	 */
+
+	/**
+	 * Create a project template task
+	 * @method
+	 * @name create
+	 * @returns {JSON} returns created project template task.
+	 */
+
+	async create(req) {
+		return new Promise(async (resolve, reject) => {
+			try {
+				let projectTemplateTask = await projectTemplateTasksHelper.create(
 					req.params._id,
 					req.body,
 					req.userDetails

@@ -17,6 +17,11 @@ const projectTemplateQueries = require(DB_QUERY_BASE_PATH + '/projectTemplates')
 const solutionsQueries = require(DB_QUERY_BASE_PATH + '/solutions')
 const surveyService = require(SERVICES_BASE_PATH + '/survey')
 
+// support_offering_type values that make a task schedulable in the LC's IDP ('' = plain task)
+const TASK_SUPPORT_TYPES = ['', 'training', 'additional_service', 'asset']
+// session_category values used by existing session tasks
+const TASK_SESSION_CATEGORIES = ['', 'social_empowerment', 'financial_inclusion', 'livelihoods']
+
 module.exports = class ProjectTemplateTasksHelper {
 	/**
 	 * Extract csv information.
@@ -959,6 +964,138 @@ module.exports = class ProjectTemplateTasksHelper {
 			}
 		})
 	}
+
+	/**
+	 * Add one simple task at the end of a project template (same as one CSV row of bulkCreate).
+	 * Only new IDPs get it; IDPs participants already have keep their copied tasks.
+	 * @method
+	 * @name create
+	 * @param {String} templateId - project template _id
+	 * @param {Object} body - name, description, supportOfferingType, sessionCategory
+	 * @param {Object} userDetails - logged in user details
+	 * @returns {Object} created task
+	 */
+	static async create(templateId, body = {}, userDetails) {
+		const badRequest = (message) => ({ status: HTTP_STATUS_CODE.bad_request.status, message })
+		if (!UTILS.isValidMongoId(templateId)) {
+			throw badRequest(CONSTANTS.apiResponses.IDP_TEMPLATE_INVALID_ID)
+		}
+
+		const name = typeof body.name === 'string' ? body.name.trim() : ''
+		const description = typeof body.description === 'string' ? body.description.trim() : ''
+		const supportOfferingType = body.supportOfferingType || ''
+		const sessionCategory = body.sessionCategory || ''
+		if (!name) {
+			throw badRequest(CONSTANTS.apiResponses.IDP_TEMPLATE_NAME_REQUIRED)
+		}
+		if (!TASK_SUPPORT_TYPES.includes(supportOfferingType)) {
+			throw badRequest(CONSTANTS.apiResponses.IDP_TEMPLATE_INVALID_TASK_TYPE)
+		}
+		if (!TASK_SESSION_CATEGORIES.includes(sessionCategory)) {
+			throw badRequest(CONSTANTS.apiResponses.IDP_TEMPLATE_INVALID_SESSION_CATEGORY)
+		}
+
+		// Internal-token call: the authenticator puts the validated tenant in tenantAndOrgInfo
+		const tenantId = userDetails.tenantAndOrgInfo.tenantId
+		const userId = userDetails.userInformation.userId
+		const [template] = await projectTemplateQueries.templateDocument(
+			{ _id: templateId, tenantId, isDeleted: false },
+			['_id', 'externalId', 'entityType', 'orgId', 'tasks']
+		)
+		if (!template) {
+			throw badRequest(CONSTANTS.apiResponses.PROJECT_TEMPLATE_NOT_FOUND)
+		}
+
+		const externalId = await _nextTaskExternalId(template, tenantId)
+		// Same columns as a CSV row; keys outside the task model go to metaInformation, and a support type makes it schedulable
+		const row = {
+			type: CONSTANTS.common.SIMPLE_TASK_TYPE,
+			name,
+			description: description || name,
+			externalId,
+			sequenceNumber: String((template.tasks || []).length + 1),
+			isDeletable: 'FALSE',
+			hasAParentTask: 'NO',
+			parentTaskOperator: '',
+			parentTaskValue: '',
+			parentTaskId: '',
+			isAnExternalTask: '',
+			minNoOfSubmissionsRequired: '',
+			redirectLink: '',
+			buttonLabel: supportOfferingType ? 'Schedule' : '',
+			icon: supportOfferingType ? 'lucide-calendar' : '',
+			...(supportOfferingType ? { support_offering_type: supportOfferingType } : {}),
+			...(sessionCategory ? { session_category: sessionCategory } : {}),
+			tenantId,
+			orgId: template.orgId,
+			createdBy: userId,
+			updatedBy: userId,
+		}
+
+		// Existing CSV task creation; it also adds the task to the template's tasks
+		const created = await this.createOrUpdateTask(
+			row,
+			template,
+			{},
+			false,
+			{},
+			1,
+			userDetails.userToken,
+			userDetails
+		)
+		if (created.STATUS !== CONSTANTS.apiResponses.SUCCESS) {
+			throw badRequest(created.STATUS || CONSTANTS.apiResponses.PROJECT_TEMPLATE_TASKS_NOT_CREATED)
+		}
+
+		// createOrUpdateTask does not touch taskSequence, which new IDPs follow
+		await projectTemplateQueries.findOneAndUpdate(
+			{ _id: template._id, tenantId },
+			{ $push: { taskSequence: externalId }, $set: { updatedBy: userId } }
+		)
+
+		return {
+			success: true,
+			message: CONSTANTS.apiResponses.IDP_TEMPLATE_TASK_CREATED,
+			data: { _id: created._SYSTEM_ID, externalId, name, description: row.description },
+		}
+	}
+}
+
+/**
+ * Next task externalId following the template's own pattern: FI_TASK_1..3 -> FI_TASK_4.
+ * Uses the most common prefix of the template's numbered tasks and the highest number + 1, skipping ids
+ * already used in the tenant. Falls back to <TEMPLATE_EXTERNAL_ID>_TASK_<n> for a template without them.
+ * @method
+ * @name _nextTaskExternalId
+ * @param {Object} template - project template with externalId and tasks
+ * @param {String} tenantId - tenant id
+ * @returns {String} next task externalId
+ */
+async function _nextTaskExternalId(template, tenantId) {
+	const tasks = (template.tasks || []).length
+		? await projectTemplateTaskQueries.taskDocuments({ _id: { $in: template.tasks }, tenantId }, ['externalId'])
+		: []
+
+	const numbered = tasks
+		.map((task) => /^(.*?)(\d+)$/.exec(task.externalId || ''))
+		.filter(Boolean)
+		.map(([, prefix, number]) => ({ prefix, number: Number(number) }))
+
+	const prefixCounts = numbered.reduce(
+		(counts, { prefix }) => ({ ...counts, [prefix]: (counts[prefix] || 0) + 1 }),
+		{}
+	)
+	const prefix =
+		Object.keys(prefixCounts).sort((a, b) => prefixCounts[b] - prefixCounts[a])[0] || `${template.externalId}_TASK_`
+	let next = Math.max(0, ...numbered.filter((item) => item.prefix === prefix).map((item) => item.number)) + 1
+
+	// externalId is unique per tenant, so skip any number already taken
+	while (
+		(await projectTemplateTaskQueries.taskDocuments({ externalId: `${prefix}${next}`, tenantId }, ['_id'])).length
+	) {
+		next++
+	}
+	return `${prefix}${next}`
 }
 
 /**
