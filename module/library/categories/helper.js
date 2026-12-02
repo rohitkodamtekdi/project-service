@@ -1052,7 +1052,7 @@ module.exports = class LibraryCategoriesHelper {
 				query['tenantId'] = tenantId
 				// query['status'] = CONSTANTS.common.ACTIVE_STATUS
 				// Admin (Template Management) can ask for inactive categories too, to see and re-activate them;
-				// everyone else (LC IDP, LMS) still gets only active categories
+				// everyone else still gets only active categories
 				const includeInactive =
 					UTILS.convertStringToBoolean(params?.includeInactive) &&
 					(userDetails.userInformation.roles || []).includes(CONSTANTS.common.ADMIN_ROLE)

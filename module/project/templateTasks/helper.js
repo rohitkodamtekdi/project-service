@@ -17,11 +17,6 @@ const projectTemplateQueries = require(DB_QUERY_BASE_PATH + '/projectTemplates')
 const solutionsQueries = require(DB_QUERY_BASE_PATH + '/solutions')
 const surveyService = require(SERVICES_BASE_PATH + '/survey')
 
-// support_offering_type values that make a task schedulable in the LC's IDP ('' = plain task)
-const TASK_SUPPORT_TYPES = ['', 'training', 'additional_service', 'asset']
-// session_category values used by existing session tasks
-const TASK_SESSION_CATEGORIES = ['', 'social_empowerment', 'financial_inclusion', 'livelihoods']
-
 module.exports = class ProjectTemplateTasksHelper {
 	/**
 	 * Extract csv information.
@@ -967,32 +962,24 @@ module.exports = class ProjectTemplateTasksHelper {
 
 	/**
 	 * Add one simple task at the end of a project template (same as one CSV row of bulkCreate).
-	 * Only new IDPs get it; IDPs participants already have keep their copied tasks.
+	 * Only projects created after this get it; existing projects keep their copied tasks.
 	 * @method
 	 * @name create
 	 * @param {String} templateId - project template _id
-	 * @param {Object} body - name, description, supportOfferingType, sessionCategory
+	 * @param {Object} body - name, description and any extra task data (saved in metaInformation)
 	 * @param {Object} userDetails - logged in user details
 	 * @returns {Object} created task
 	 */
 	static async create(templateId, body = {}, userDetails) {
 		const badRequest = (message) => ({ status: HTTP_STATUS_CODE.bad_request.status, message })
 		if (!UTILS.isValidMongoId(templateId)) {
-			throw badRequest(CONSTANTS.apiResponses.IDP_TEMPLATE_INVALID_ID)
+			throw badRequest(CONSTANTS.apiResponses.PROJECT_TEMPLATE_INVALID_ID)
 		}
 
 		const name = typeof body.name === 'string' ? body.name.trim() : ''
 		const description = typeof body.description === 'string' ? body.description.trim() : ''
-		const supportOfferingType = body.supportOfferingType || ''
-		const sessionCategory = body.sessionCategory || ''
 		if (!name) {
-			throw badRequest(CONSTANTS.apiResponses.IDP_TEMPLATE_NAME_REQUIRED)
-		}
-		if (!TASK_SUPPORT_TYPES.includes(supportOfferingType)) {
-			throw badRequest(CONSTANTS.apiResponses.IDP_TEMPLATE_INVALID_TASK_TYPE)
-		}
-		if (!TASK_SESSION_CATEGORIES.includes(sessionCategory)) {
-			throw badRequest(CONSTANTS.apiResponses.IDP_TEMPLATE_INVALID_SESSION_CATEGORY)
+			throw badRequest(CONSTANTS.apiResponses.PROJECT_TEMPLATE_TASK_NAME_REQUIRED)
 		}
 
 		// Internal-token call: the authenticator puts the validated tenant in tenantAndOrgInfo
@@ -1007,8 +994,9 @@ module.exports = class ProjectTemplateTasksHelper {
 		}
 
 		const externalId = await _nextTaskExternalId(template, tenantId)
-		// Same columns as a CSV row; keys outside the task model go to metaInformation, and a support type makes it schedulable
+		// Same columns as a CSV row; extra body keys go to metaInformation, system fields below always win
 		const row = {
+			...body,
 			type: CONSTANTS.common.SIMPLE_TASK_TYPE,
 			name,
 			description: description || name,
@@ -1022,10 +1010,6 @@ module.exports = class ProjectTemplateTasksHelper {
 			isAnExternalTask: '',
 			minNoOfSubmissionsRequired: '',
 			redirectLink: '',
-			buttonLabel: supportOfferingType ? 'Schedule' : '',
-			icon: supportOfferingType ? 'lucide-calendar' : '',
-			...(supportOfferingType ? { support_offering_type: supportOfferingType } : {}),
-			...(sessionCategory ? { session_category: sessionCategory } : {}),
 			tenantId,
 			orgId: template.orgId,
 			createdBy: userId,
@@ -1047,7 +1031,7 @@ module.exports = class ProjectTemplateTasksHelper {
 			throw badRequest(created.STATUS || CONSTANTS.apiResponses.PROJECT_TEMPLATE_TASKS_NOT_CREATED)
 		}
 
-		// createOrUpdateTask does not touch taskSequence, which new IDPs follow
+		// createOrUpdateTask does not touch taskSequence, which new projects follow
 		await projectTemplateQueries.findOneAndUpdate(
 			{ _id: template._id, tenantId },
 			{ $push: { taskSequence: externalId }, $set: { updatedBy: userId } }
@@ -1055,7 +1039,7 @@ module.exports = class ProjectTemplateTasksHelper {
 
 		return {
 			success: true,
-			message: CONSTANTS.apiResponses.IDP_TEMPLATE_TASK_CREATED,
+			message: CONSTANTS.apiResponses.PROJECT_TEMPLATE_TASK_CREATED,
 			data: { _id: created._SYSTEM_ID, externalId, name, description: row.description },
 		}
 	}

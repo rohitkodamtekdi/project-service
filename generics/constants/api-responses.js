@@ -334,10 +334,7 @@ module.exports = {
 	CATEGORY_NOT_FOUND_IN_PROJECT: 'Category does not exist in project',
 	PATHWAY_CANNOT_BE_CHANGED:
 		'Pathway cannot be changed because one or more tasks in this pillar have already been completed',
-	IDP_TEMPLATE_INVALID_ID: 'Invalid id provided',
-	IDP_TEMPLATE_NAME_REQUIRED: 'Name cannot be empty',
-	IDP_TEMPLATE_TASK_CREATED: 'Task added successfully',
-	IDP_TEMPLATE_INVALID_TASK_TYPE: 'Task type must be training, additional_service, asset or empty',
-	IDP_TEMPLATE_INVALID_SESSION_CATEGORY:
-		'Session category must be social_empowerment, financial_inclusion, livelihoods or empty',
+	PROJECT_TEMPLATE_INVALID_ID: 'Invalid id provided',
+	PROJECT_TEMPLATE_TASK_NAME_REQUIRED: 'Name cannot be empty',
+	PROJECT_TEMPLATE_TASK_CREATED: 'Task added successfully',
 }

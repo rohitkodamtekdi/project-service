@@ -172,15 +172,15 @@ module.exports = class ProjectTemplateTasks extends Abstract {
 
 	/**
 	 * @api {post} /project/v1/project/templateTasks/create/:projectTemplateId
-	 * Add one simple task at the end of a project template. Only new IDPs get it.
+	 * Add one simple task at the end of a project template. Only projects created after this get it.
+	 * Extra body keys are saved in the task's metaInformation.
 	 * @apiVersion 1.0.0
 	 * @apiGroup Project Template Tasks
 	 * @apiHeader {String} internal-access-token internal access token
 	 * @apiHeader {String} X-auth-token Authenticity token
 	 * @apiSampleRequest /project/v1/project/templateTasks/create/5f2adc57eb351a5a9c68f403
 	 * @apiParamExample {json} Request:
-	 * { "name": "Organize the Digital Skills Training", "description": "...",
-	 *   "supportOfferingType": "training", "sessionCategory": "livelihoods" }
+	 * { "name": "Organize the Digital Skills Training", "description": "...", "buttonLabel": "Schedule" }
 	 * @apiUse successBody
 	 * @apiUse errorBody
 	 */
